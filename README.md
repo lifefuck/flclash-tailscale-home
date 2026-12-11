@@ -10,7 +10,12 @@ FlClash 和 Tailscale 不能双开怎么办？Android 同一时间只允许一�
 - HOME 主备组：探活家里设备，在家走 DIRECT 直连，出门自动切 TAILSCALE 穿透
 - 支持子网路由（subnet router），出门也能用局域网 IP 访问家里整段内网
 - 国内软件直连（微信、QQ、支付宝、银行、12306 防风控），国外走代理
-- Loyalsoldier 规则集每日自动更新，广告拦截
+- Loyalsoldier + MetaCubeX mrs 规则集每日自动更新，广告拦截
+- HTTPDNS 拦截，防止国内 App 绕过域名分流
+- QUIC 阻断，非国内站强制回落 TCP 走代理
+- 误伤放行前置，推送/APM SDK 与公共 CDN 不受广告规则波及
+- Telegram IP 段走代理，国内 IP 兜底直连
+- fake-ip 豁免 MagicDNS 与微信全家桶
 - Tailscale 节点自动从其他策略组剔除，不会被自动测速误选
 - sniffer 跳过内网网段，纯 IP 访问不被改写目标
 
