@@ -31,6 +31,20 @@ const main = (config) => {
     };
   }
 
+  // 1.1 MetaCubeX mrs 规则集：HTTPDNS 拦截、Telegram IP 段、国内 IP 兜底
+  const mrsSets = {
+    httpdns: ["geosite/category-httpdns-cn", "domain"],
+    "telegram-ip": ["geoip/telegram", "ipcidr"],
+    "cn-ip": ["geoip/cn", "ipcidr"],
+  };
+  for (const [name, [file, behavior]] of Object.entries(mrsSets)) {
+    config["rule-providers"][name] = {
+      type: "http", behavior, format: "mrs",
+      url: `https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/${file}.mrs`,
+      path: `./ruleset/${name}.mrs`, interval: 86400, proxy: "DIRECT",
+    };
+  }
+
   // 2. 内嵌 Tailscale 节点：只在本地脚本里，订阅刷新不丢
   if (!config["proxies"].some((p) => p.name === "TAILSCALE")) {
     config["proxies"].push({
@@ -88,8 +102,31 @@ const main = (config) => {
     "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
     "RULE-SET,lancidr,DIRECT,no-resolve",
 
+    // MagicDNS 域名走 Tailscale
+    "DOMAIN-SUFFIX,ts.net,TAILSCALE",
+
+    // 误伤放行：推送/APM/归因 SDK 与公共 CDN 排在广告规则前，避免国内 App 异常
+    "DOMAIN-SUFFIX,jpush.io,DIRECT",
+    "DOMAIN-SUFFIX,jpush.cn,DIRECT",
+    "DOMAIN,msg.umeng.com,DIRECT",
+    "DOMAIN,errlog.umeng.com,DIRECT",
+    "DOMAIN,app.adjust.com,DIRECT",
+    "DOMAIN,app.appsflyer.com,DIRECT",
+    "DOMAIN-SUFFIX,baomitu.com,DIRECT",
+    "DOMAIN-SUFFIX,bootcss.com,DIRECT",
+    "DOMAIN-SUFFIX,staticfile.org,DIRECT",
+    "DOMAIN-SUFFIX,upaiyun.com,DIRECT",
+    "DOMAIN-SUFFIX,snssdk.com,DIRECT",
+    "DOMAIN-SUFFIX,bytecdn.cn,DIRECT",
+
+    // HTTPDNS 拦截：国内 App 用 HTTPDNS 拿真实 IP 会绕过域名分流
+    "RULE-SET,httpdns,REJECT",
+
     // 广告拦截
     "RULE-SET,reject,REJECT",
+
+    // QUIC 阻断：非国内站 UDP 443 拒绝，强制回落 TCP 走代理更稳
+    "AND,((DST-PORT,443),(NETWORK,UDP),(NOT,((RULE-SET,direct)))),REJECT",
 
     // 微信全系直连
     "DOMAIN-SUFFIX,weixin.com,DIRECT",
@@ -99,8 +136,6 @@ const main = (config) => {
     "DOMAIN-SUFFIX,servicewechat.com,DIRECT",
     "DOMAIN-SUFFIX,wechatpay.cn,DIRECT",
     "DOMAIN-SUFFIX,wxs.qq.com,DIRECT",
-    "DOMAIN-KEYWORD,weixin,DIRECT",
-    "DOMAIN-KEYWORD,wechat,DIRECT",
 
     // QQ 与腾讯全系直连
     "DOMAIN-SUFFIX,qq.com,DIRECT",
@@ -127,7 +162,6 @@ const main = (config) => {
     "DOMAIN-SUFFIX,antfin.com,DIRECT",
     "DOMAIN-SUFFIX,antfortune.com,DIRECT",
     "DOMAIN-SUFFIX,mybank.cn,DIRECT",
-    "DOMAIN-KEYWORD,alipay,DIRECT",
 
     // 银行与 12306 直连，防风控
     "DOMAIN-SUFFIX,unionpay.com,DIRECT",
@@ -153,6 +187,10 @@ const main = (config) => {
     `RULE-SET,gfw,${targetProxy}`,
     `RULE-SET,tld-not-cn,${targetProxy}`,
     "RULE-SET,cncidr,DIRECT,no-resolve",
+    // Telegram 大量纯 IP 直连无 SNI，靠 IP 段规则走代理
+    `RULE-SET,telegram-ip,${targetProxy},no-resolve`,
+    // 国内 IP 兜底直连，避免未收录的国内服务绕代理
+    "RULE-SET,cn-ip,DIRECT,no-resolve",
     `MATCH,${targetProxy}`,
   ];
 
@@ -175,6 +213,15 @@ const main = (config) => {
       if (!skip.includes(cidr)) skip.push(cidr);
     }
     config["sniffer"]["skip-dst-address"] = skip;
+  }
+
+  // 8. fake-ip 豁免 MagicDNS 与微信全家桶，避免登录/通话对 DNS 结果敏感的问题
+  if (config["dns"]) {
+    const filter = config["dns"]["fake-ip-filter"] || [];
+    for (const d of ["+.ts.net", "+.tailscale.com", "+.weixin.com", "+.qq.com"]) {
+      if (!filter.includes(d)) filter.push(d);
+    }
+    config["dns"]["fake-ip-filter"] = filter;
   }
 
   return config;
