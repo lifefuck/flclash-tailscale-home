@@ -76,7 +76,7 @@ const main = (config) => {
   else if (config["proxies"].length > 1) targetProxy = config["proxies"][0].name;
 
   // 4. 家里内网主备组：在家优先局域网直连，探活失败自动切 Tailscale 穿透
-  // 探活目标是 miniPC 的 VPS 面板 8070 端口，直连能通就说明人在家里
+  // 探活目标是家里常开设备的 HTTP 服务，直连能通就说明人在家里
   config["proxy-groups"] = config["proxy-groups"].filter((g) => g.name !== "HOME");
   config["proxy-groups"].unshift({
     name: "HOME",
